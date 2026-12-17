@@ -24,16 +24,30 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: { components: clippy }
       - run: cd rust && cargo clippy -- -D warnings
-  go-stubs-up-to-date:
+  go-stubs:
+    # On main: regenerate gen/go and commit it when it changed (github-actions[bot]).
+    # On pull requests: fail if the committed stubs are stale.
     runs-on: ubuntu-24.04
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with: { go-version: "1.24" }
+        with: { go-version: "1.24", cache: false }
       - uses: arduino/setup-protoc@v3
         with: { version: "28.x", repo-token: "${{ secrets.GITHUB_TOKEN }}" }
       - run: |
-          go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.6
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: make gen-go
-      - run: git diff --exit-code gen/go || (echo "run make gen-go and commit"; exit 1)
+      - name: stale check (pull requests)
+        if: github.event_name == 'pull_request'
+        run: git diff --exit-code gen/go || (echo "run make gen-go and commit"; exit 1)
+      - name: commit regenerated stubs (main)
+        if: github.event_name == 'push'
+        run: |
+          git add gen/go
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Regenerate Go stubs from proto/"
+          git push
