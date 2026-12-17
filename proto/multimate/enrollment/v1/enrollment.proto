@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package multimate.enrollment.v1;
+
+option go_package = "github.com/M-ultimate/multimate-contracts/gen/go/multimate/enrollment/v1;enrollmentv1";
+
+import "multimate/common/v1/common.proto";
+
+// Enrollment is the ONLY service reachable without a client certificate.
+// The caller authenticates with a one-time token and pins the CA fingerprint
+// that was delivered alongside that token.
+service EnrollmentService {
+  // Exchange a one-time token and a CSR for a short-lived client certificate.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+}
+
+// Renewal requires a valid, unrevoked client certificate (mTLS).
+service RenewalService {
+  rpc Renew(RenewRequest) returns (RenewResponse);
+}
+
+enum ComponentKind {
+  COMPONENT_KIND_UNSPECIFIED = 0;
+  COMPONENT_KIND_AGENT = 1;
+  COMPONENT_KIND_COLLECTOR = 2;
+}
+
+message EnrollRequest {
+  // Raw token as issued by `POST /v1/enrollment-tokens`. Never logged.
+  string token = 1;
+  // PKCS#10 CSR, PEM. The key pair is generated on the machine and the
+  // private key never leaves it.
+  string csr_pem = 2;
+  ComponentKind component = 3;
+  string component_version = 4;
+  multimate.common.v1.AssetFacts facts = 5;
+}
+
+message EnrollResponse {
+  // Server-assigned identity, also the certificate Common Name.
+  string component_id = 1;
+  string asset_id = 2;
+  string certificate_pem = 3;
+  // Intermediate + root, PEM, leaf excluded.
+  string ca_chain_pem = 4;
+  // Unix seconds.
+  int64 not_after = 5;
+}
+
+message RenewRequest {
+  string csr_pem = 1;
+}
+
+message RenewResponse {
+  string certificate_pem = 1;
+  string ca_chain_pem = 2;
+  int64 not_after = 3;
+}

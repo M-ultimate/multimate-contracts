@@ -1,0 +1,745 @@
+openapi: 3.1.0
+info:
+  title: M-Ultimate API
+  version: 0.1.0
+  description: |
+    Public REST API of the M-Ultimate Control Plane, used by the console and the CLI.
+    Every state-changing call accepts an `Idempotency-Key` header and is written to the audit log.
+    Lists are cursor-paginated (`cursor`, `limit`), newest first unless stated.
+  license:
+    name: Apache-2.0
+servers:
+  - url: https://localhost:8443
+security:
+  - session: []
+  - bearer: []
+tags:
+  - name: auth
+  - name: assets
+  - name: agents
+  - name: enrollment
+  - name: topology
+  - name: configs
+  - name: alerts
+  - name: incidents
+  - name: actions
+  - name: plugins
+  - name: audit
+  - name: system
+
+paths:
+  /v1/health:
+    get:
+      tags: [system]
+      security: []
+      summary: Liveness and version
+      operationId: getHealth
+      responses:
+        "200":
+          description: Server is up
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Open a session (password, then TOTP when required)
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Session opened; cookie set and token returned for the CLI
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: Close the current session
+      operationId: logout
+      responses:
+        "204": { description: Closed }
+
+  /v1/assets:
+    get:
+      tags: [assets]
+      summary: List assets
+      operationId: listAssets
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - { name: kind, in: query, schema: { $ref: "#/components/schemas/AssetKind" } }
+        - { name: site_id, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, description: "Free-text search on name, hostname, identifiers", schema: { type: string } }
+      responses:
+        "200":
+          description: Page of assets
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssetPage" }
+    post:
+      tags: [assets]
+      summary: Declare an asset manually
+      operationId: createAsset
+      parameters: [ { $ref: "#/components/parameters/IdempotencyKey" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssetCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Asset" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/assets/{asset_id}:
+    parameters: [ { $ref: "#/components/parameters/AssetId" } ]
+    get:
+      tags: [assets]
+      summary: Get one asset with its interfaces and relations
+      operationId: getAsset
+      responses:
+        "200":
+          description: Asset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssetDetail" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [assets]
+      summary: Update owner, site, criticality or lifecycle
+      operationId: updateAsset
+      parameters: [ { $ref: "#/components/parameters/IdempotencyKey" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssetUpdate" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Asset" }
+
+  /v1/assets/{asset_id}/metrics:
+    parameters: [ { $ref: "#/components/parameters/AssetId" } ]
+    get:
+      tags: [assets]
+      summary: Time series for one asset
+      operationId: getAssetMetrics
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: step, in: query, description: Bucket size in seconds, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Points
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MetricPoint" }
+
+  /v1/agents:
+    get:
+      tags: [agents]
+      summary: List enrolled agents and collectors
+      operationId: listAgents
+      parameters: [ { $ref: "#/components/parameters/Cursor" }, { $ref: "#/components/parameters/Limit" } ]
+      responses:
+        "200":
+          description: Page of agents
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentPage" }
+
+  /v1/agents/{agent_id}/revoke:
+    post:
+      tags: [agents]
+      summary: Revoke an agent certificate (immediate, irreversible for this certificate)
+      operationId: revokeAgent
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Justification" }
+      responses:
+        "204": { description: Revoked }
+
+  /v1/enrollment-tokens:
+    post:
+      tags: [enrollment]
+      summary: Issue a one-time enrollment token
+      description: The raw token is returned once and never stored; only its hash is.
+      operationId: createEnrollmentToken
+      parameters: [ { $ref: "#/components/parameters/IdempotencyKey" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnrollmentTokenCreate" }
+      responses:
+        "201":
+          description: Token issued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnrollmentToken" }
+
+  /v1/topology:
+    get:
+      tags: [topology]
+      summary: Graph of assets and relations
+      operationId: getTopology
+      parameters:
+        - { name: site_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Graph
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Topology" }
+
+  /v1/assets/{asset_id}/configs:
+    parameters: [ { $ref: "#/components/parameters/AssetId" } ]
+    get:
+      tags: [configs]
+      summary: Configuration snapshots of an asset
+      operationId: listConfigs
+      responses:
+        "200":
+          description: Snapshots, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ConfigSnapshot" }
+
+  /v1/configs/diff:
+    get:
+      tags: [configs]
+      summary: Unified diff between two snapshots
+      operationId: diffConfigs
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: to, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Diff
+          content:
+            text/x-diff:
+              schema: { type: string }
+
+  /v1/alerts:
+    get:
+      tags: [alerts]
+      summary: List alerts
+      operationId: listAlerts
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - { name: state, in: query, schema: { type: string, enum: [open, closed] } }
+      responses:
+        "200":
+          description: Page of alerts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertPage" }
+
+  /v1/incidents:
+    get:
+      tags: [incidents]
+      summary: List incidents
+      operationId: listIncidents
+      parameters: [ { $ref: "#/components/parameters/Cursor" }, { $ref: "#/components/parameters/Limit" } ]
+      responses:
+        "200":
+          description: Page of incidents
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IncidentPage" }
+    post:
+      tags: [incidents]
+      summary: Open an incident
+      operationId: createIncident
+      parameters: [ { $ref: "#/components/parameters/IdempotencyKey" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IncidentCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Incident" }
+
+  /v1/actions/catalog:
+    get:
+      tags: [actions]
+      summary: Predefined actions this installation can run
+      operationId: getActionCatalog
+      responses:
+        "200":
+          description: Catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ActionDefinition" }
+
+  /v1/actions:
+    get:
+      tags: [actions]
+      summary: List action requests
+      operationId: listActions
+      parameters: [ { $ref: "#/components/parameters/Cursor" }, { $ref: "#/components/parameters/Limit" } ]
+      responses:
+        "200":
+          description: Page of action requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRequestPage" }
+    post:
+      tags: [actions]
+      summary: Request an action on an asset (needs approval by another user)
+      operationId: requestAction
+      parameters: [ { $ref: "#/components/parameters/IdempotencyKey" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActionRequestCreate" }
+      responses:
+        "201":
+          description: Pending approval
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRequest" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /v1/actions/{request_id}/approve:
+    post:
+      tags: [actions]
+      summary: Approve a pending action. The requester cannot approve their own request.
+      operationId: approveAction
+      parameters:
+        - { name: request_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Approved and queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRequest" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /v1/actions/{request_id}/reject:
+    post:
+      tags: [actions]
+      summary: Reject a pending action
+      operationId: rejectAction
+      parameters:
+        - { name: request_id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Justification" }
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRequest" }
+
+  /v1/plugins:
+    get:
+      tags: [plugins]
+      summary: Installed plugins
+      operationId: listPlugins
+      responses:
+        "200":
+          description: Plugins
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PluginInstall" }
+
+  /v1/audit:
+    get:
+      tags: [audit]
+      summary: Search the audit log
+      operationId: searchAudit
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Page of audit entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+
+  /v1/audit/verify:
+    post:
+      tags: [audit]
+      summary: Recompute the hash chain
+      operationId: verifyAudit
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditVerification" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: mu_session
+    bearer:
+      type: http
+      scheme: bearer
+
+  parameters:
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 128 } }
+    AssetId: { name: asset_id, in: path, required: true, schema: { type: string, format: uuid } }
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, description: "Stable code from contracts/errors/codes.yaml, e.g. MU-AUTH-001" }
+        message: { type: string }
+        request_id: { type: string }
+
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        version: { type: string }
+        edition: { type: string, enum: [standard, enterprise] }
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+        totp: { type: string, pattern: "^[0-9]{6}$" }
+
+    LoginResponse:
+      type: object
+      required: [token, expires_at]
+      properties:
+        token: { type: string }
+        expires_at: { type: string, format: date-time }
+        mfa_required: { type: boolean }
+
+    Justification:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 1000 }
+
+    AssetKind:
+      type: string
+      enum: [server, workstation, virtual_machine, container_host, router, switch, firewall, access_point, other_network, other]
+
+    Lifecycle:
+      type: string
+      enum: [discovered, active, maintenance, retired]
+
+    Asset:
+      type: object
+      required: [id, kind, name, lifecycle, criticality, source, first_seen, last_seen]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/AssetKind" }
+        name: { type: string }
+        hostname: { type: [string, "null"] }
+        site_id: { type: [string, "null"], format: uuid }
+        owner_id: { type: [string, "null"], format: uuid }
+        criticality: { type: integer, minimum: 0, maximum: 4 }
+        lifecycle: { $ref: "#/components/schemas/Lifecycle" }
+        source: { type: string, enum: [agent, collector, manual] }
+        attributes: { type: object, additionalProperties: { type: string } }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+
+    AssetCreate:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: { $ref: "#/components/schemas/AssetKind" }
+        name: { type: string, minLength: 1, maxLength: 255 }
+        hostname: { type: string }
+        site_id: { type: string, format: uuid }
+        criticality: { type: integer, minimum: 0, maximum: 4, default: 2 }
+
+    AssetUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        site_id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        criticality: { type: integer, minimum: 0, maximum: 4 }
+        lifecycle: { $ref: "#/components/schemas/Lifecycle" }
+
+    Interface:
+      type: object
+      properties:
+        if_index: { type: integer }
+        name: { type: string }
+        mac: { type: string }
+        speed_bps: { type: integer }
+        oper_up: { type: boolean }
+        vlan_id: { type: integer }
+
+    Relation:
+      type: object
+      required: [src, dst, kind]
+      properties:
+        src: { type: string, format: uuid }
+        dst: { type: string, format: uuid }
+        kind: { type: string, enum: [connected_to, runs_on, depends_on] }
+        source: { type: string }
+        observed_at: { type: string, format: date-time }
+
+    AssetDetail:
+      allOf:
+        - $ref: "#/components/schemas/Asset"
+        - type: object
+          properties:
+            interfaces: { type: array, items: { $ref: "#/components/schemas/Interface" } }
+            relations: { type: array, items: { $ref: "#/components/schemas/Relation" } }
+
+    AssetPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Asset" } }
+        next_cursor: { type: [string, "null"] }
+
+    MetricPoint:
+      type: object
+      required: [time, value]
+      properties:
+        time: { type: string, format: date-time }
+        value: { type: number }
+
+    Agent:
+      type: object
+      required: [id, kind, asset_id, status]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [agent, collector] }
+        asset_id: { type: string, format: uuid }
+        version: { type: string }
+        status: { type: string, enum: [online, offline, revoked] }
+        last_heartbeat: { type: [string, "null"], format: date-time }
+        cert_not_after: { type: string, format: date-time }
+
+    AgentPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Agent" } }
+        next_cursor: { type: [string, "null"] }
+
+    EnrollmentTokenCreate:
+      type: object
+      required: [component]
+      properties:
+        component: { type: string, enum: [agent, collector] }
+        site_id: { type: string, format: uuid }
+        ttl_seconds: { type: integer, minimum: 300, maximum: 86400, default: 86400 }
+
+    EnrollmentToken:
+      type: object
+      required: [id, token, ca_fingerprint_sha256, ca_certificate_pem, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        token: { type: string, description: Shown once. }
+        ca_fingerprint_sha256: { type: string, description: Pin this in the agent before first contact. }
+        ca_certificate_pem: { type: string, description: CA certificate; the agent checks it against the fingerprint. }
+        expires_at: { type: string, format: date-time }
+
+    Topology:
+      type: object
+      required: [nodes, edges]
+      properties:
+        nodes: { type: array, items: { $ref: "#/components/schemas/Asset" } }
+        edges: { type: array, items: { $ref: "#/components/schemas/Relation" } }
+
+    ConfigSnapshot:
+      type: object
+      required: [id, asset_id, taken_at, sha256, method]
+      properties:
+        id: { type: string, format: uuid }
+        asset_id: { type: string, format: uuid }
+        taken_at: { type: string, format: date-time }
+        sha256: { type: string }
+        method: { type: string }
+        changed: { type: boolean, description: Differs from the previous snapshot }
+
+    Alert:
+      type: object
+      required: [id, rule, asset_id, state, opened_at]
+      properties:
+        id: { type: string, format: uuid }
+        rule: { type: string }
+        asset_id: { type: string, format: uuid }
+        state: { type: string, enum: [open, closed] }
+        opened_at: { type: string, format: date-time }
+        closed_at: { type: [string, "null"], format: date-time }
+
+    AlertPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Alert" } }
+        next_cursor: { type: [string, "null"] }
+
+    IncidentCreate:
+      type: object
+      required: [title, severity]
+      properties:
+        title: { type: string, minLength: 3 }
+        severity: { type: string, enum: [sev1, sev2, sev3, sev4] }
+        alert_ids: { type: array, items: { type: string, format: uuid } }
+
+    Incident:
+      type: object
+      required: [id, title, severity, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        severity: { type: string, enum: [sev1, sev2, sev3, sev4] }
+        status: { type: string, enum: [open, investigating, resolved, closed] }
+        assignee_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+
+    IncidentPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Incident" } }
+        next_cursor: { type: [string, "null"] }
+
+    ActionDefinition:
+      type: object
+      required: [id, title, permission, risk, reversible, params_schema, timeout_seconds]
+      properties:
+        id: { type: string, example: service.restart }
+        title: { type: string }
+        permission: { type: string, example: action.service.restart }
+        risk: { type: string, enum: [read, diagnostic, reversible, restart, network, identity, isolation, destructive] }
+        reversible: { type: boolean }
+        params_schema: { type: object, description: JSON Schema of the parameters }
+        timeout_seconds: { type: integer }
+        targets: { type: array, items: { $ref: "#/components/schemas/AssetKind" } }
+
+    ActionRequestCreate:
+      type: object
+      required: [action, target_asset_id, justification]
+      properties:
+        action: { type: string }
+        target_asset_id: { type: string, format: uuid }
+        params: { type: object }
+        justification: { type: string, minLength: 5 }
+
+    ActionRequest:
+      type: object
+      required: [id, action, target_asset_id, status, requested_by, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string }
+        target_asset_id: { type: string, format: uuid }
+        params: { type: object }
+        justification: { type: string }
+        status: { type: string, enum: [pending, approved, rejected, running, succeeded, failed, timed_out] }
+        requested_by: { type: string, format: uuid }
+        approved_by: { type: [string, "null"], format: uuid }
+        result: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+
+    ActionRequestPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ActionRequest" } }
+        next_cursor: { type: [string, "null"] }
+
+    PluginInstall:
+      type: object
+      required: [plugin_id, version, state]
+      properties:
+        plugin_id: { type: string }
+        version: { type: string }
+        publisher: { type: string }
+        sha256: { type: string }
+        state: { type: string, enum: [installed, configured, active, disabled, failed] }
+        granted_permissions: { type: array, items: { type: string } }
+
+    AuditEntry:
+      type: object
+      required: [seq, ts, actor, action, outcome, hash]
+      properties:
+        seq: { type: integer }
+        ts: { type: string, format: date-time }
+        actor: { type: string, description: "user:<id> | agent:<id> | system" }
+        action: { type: string }
+        target: { type: [string, "null"] }
+        outcome: { type: string, enum: [success, denied, error] }
+        details: { type: object }
+        prev_hash: { type: string }
+        hash: { type: string }
+
+    AuditPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+        next_cursor: { type: [string, "null"] }
+
+    AuditVerification:
+      type: object
+      required: [valid, checked]
+      properties:
+        valid: { type: boolean }
+        checked: { type: integer }
+        first_invalid_seq: { type: [integer, "null"] }
+        head_hash: { type: string }

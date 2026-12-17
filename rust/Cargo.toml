@@ -1,0 +1,19 @@
+[package]
+name = "multimate-proto"
+description = "Rust types and gRPC stubs generated from multimate-contracts/proto"
+license = "Apache-2.0"
+version = "0.1.0-dev"
+edition = "2021"
+repository = "https://github.com/M-ultimate/multimate-contracts"
+# The proto sources live one level up; publish with them.
+include = ["src/**", "build.rs", "../proto/**"]
+
+[dependencies]
+prost = "0.14"
+prost-types = "0.14"
+tonic = { version = "0.14", default-features = false, features = ["transport", "codegen", "router", "tls-ring", "server", "channel"] }
+tonic-prost = "0.14"
+
+[build-dependencies]
+tonic-prost-build = "0.14"
+protoc-bin-vendored = "3"

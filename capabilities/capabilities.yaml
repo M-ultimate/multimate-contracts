@@ -1,0 +1,40 @@
+# Declarative capabilities. A disabled capability must fail with MU-CAP-001 and say why.
+# since = first version that ships it; edition = minimum edition.
+version: 1
+capabilities:
+  asset.basic:             { edition: standard,   since: 0.1.0, description: "Inventory, owners, sites, relations" }
+  agent.linux:             { edition: standard,   since: 0.1.0, description: "Linux agent enrollment and collection" }
+  agent.windows:           { edition: standard,   since: 0.2.0 }
+  network.snmp:            { edition: standard,   since: 0.1.0, description: "SNMPv3 read-only polling" }
+  network.syslog:          { edition: standard,   since: 0.1.0 }
+  network.lldp:            { edition: standard,   since: 0.1.0 }
+  network.netconf:         { edition: standard,   since: 0.3.0 }
+  network.firewall:        { edition: enterprise, since: 0.4.0 }
+  config.backup:           { edition: standard,   since: 0.1.0 }
+  config.diff:             { edition: standard,   since: 0.1.0 }
+  config.rollback:         { edition: standard,   since: 0.2.0 }
+  topology.2d:             { edition: standard,   since: 0.1.0 }
+  action.predefined:       { edition: standard,   since: 0.1.0 }
+  action.parameterized:    { edition: standard,   since: 0.2.0 }
+  security.mtls:           { edition: standard,   since: 0.1.0 }
+  security.rbac:           { edition: standard,   since: 0.1.0 }
+  security.mfa:            { edition: standard,   since: 0.1.0 }
+  security.pam:            { edition: enterprise, since: 0.4.0 }
+  security.hsm:            { edition: enterprise, since: 0.5.0 }
+  audit.chain:             { edition: standard,   since: 0.1.0 }
+  alert.threshold:         { edition: standard,   since: 0.1.0 }
+  incident.basic:          { edition: standard,   since: 0.1.0 }
+  siem.basic:              { edition: standard,   since: 0.3.0 }
+  siem.advanced:           { edition: enterprise, since: 0.5.0 }
+  soar.basic:              { edition: standard,   since: 0.3.0 }
+  soar.advanced:           { edition: enterprise, since: 0.5.0 }
+  plugin.wasm:             { edition: standard,   since: 0.1.0 }
+  plugin.native:           { edition: enterprise, since: 0.3.0 }
+  visualization.3d:        { edition: standard,   since: 0.4.0 }
+  visualization.3d.enterprise: { edition: enterprise, since: 0.5.0 }
+  simulation.basic:        { edition: standard,   since: 0.4.0 }
+  simulation.advanced:     { edition: enterprise, since: 0.5.0 }
+  ha.enterprise:           { edition: enterprise, since: 0.4.0 }
+  ai.local:                { edition: standard,   since: 0.5.0 }
+  ai.enterprise:           { edition: enterprise, since: 0.5.0 }
+  export.json:             { edition: standard,   since: 0.1.0 }

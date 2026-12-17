@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package multimate.events.v1;
+
+option go_package = "github.com/M-ultimate/multimate-contracts/gen/go/multimate/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/struct.proto";
+
+// Envelope aligned on CloudEvents 1.0 attribute names.
+message Event {
+  string id = 1;               // UUIDv7
+  string type = 2;             // see EventType constants below
+  string source = 3;           // "multimate-server/inventory"
+  google.protobuf.Timestamp time = 4;
+  string subject = 5;          // usually an asset id
+  string spec_version = 6;     // "1.0"
+  string data_schema = 7;      // "multimate.events.v1.AssetDiscovered"
+  google.protobuf.Struct data = 8;
+}
+
+// Known `Event.type` values for v0.1. New types are additive; renaming or
+// removing one requires multimate.events.v2.
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  EVENT_TYPE_ASSET_DISCOVERED = 1;   // "asset.discovered"
+  EVENT_TYPE_ASSET_UPDATED = 2;      // "asset.updated"
+  EVENT_TYPE_AGENT_ENROLLED = 3;     // "agent.enrolled"
+  EVENT_TYPE_AGENT_REVOKED = 4;      // "agent.revoked"
+  EVENT_TYPE_CONFIG_CHANGED = 5;     // "config.changed"
+  EVENT_TYPE_ALERT_OPENED = 6;       // "alert.opened"
+  EVENT_TYPE_ALERT_CLOSED = 7;       // "alert.closed"
+  EVENT_TYPE_ACTION_REQUESTED = 8;   // "action.requested"
+  EVENT_TYPE_ACTION_APPROVED = 9;    // "action.approved"
+  EVENT_TYPE_ACTION_COMPLETED = 10;  // "action.completed"
+}
+
+message AssetDiscovered {
+  string asset_id = 1;
+  string kind = 2;
+  string name = 3;
+  string discovered_by = 4;   // "agent:<id>" | "collector:<id>" | "user:<id>"
+}
+
+message ConfigChanged {
+  string asset_id = 1;
+  string previous_sha256 = 2;
+  string current_sha256 = 3;
+}
+
+message ActionCompleted {
+  string request_id = 1;
+  string action = 2;
+  string target_asset_id = 3;
+  string status = 4;
+}

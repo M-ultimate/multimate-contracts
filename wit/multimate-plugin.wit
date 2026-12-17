@@ -1,0 +1,55 @@
+// WASM Component Model interface for M-Ultimate plugins, API multimate.plugin/v1.
+// A v0.1 plugin has no network and no filesystem: it only sees what the host imports below.
+package multimate:plugin@0.1.0;
+
+interface types {
+  enum health-status { ok, degraded, failing }
+
+  record health {
+    status: health-status,
+    message: string,
+  }
+
+  record descriptor {
+    plugin-id: string,
+    version: string,
+    capabilities: list<string>,
+  }
+
+  /// Event delivered by the host, serialized from multimate.events.v1.Event.
+  record event {
+    id: string,
+    event-type: string,
+    subject: string,
+    /// JSON payload of Event.data
+    data: string,
+  }
+
+  record asset {
+    id: string,
+    kind: string,
+    name: string,
+    attributes: list<tuple<string, string>>,
+  }
+}
+
+/// Functions the host offers. Each call is checked against the permissions granted at install.
+interface host {
+  use types.{asset};
+
+  enum level { debug, info, warn, error }
+  log: func(level: level, message: string);
+
+  /// Requires permission `asset.read`.
+  get-asset: func(id: string) -> option<asset>;
+}
+
+world plugin {
+  import host;
+  use types.{descriptor, health, event};
+
+  export describe: func() -> descriptor;
+  export health: func() -> health;
+  /// Return Err to report a failure; the host counts it in plugin health.
+  export on-event: func(evt: event) -> result<_, string>;
+}

@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package multimate.collector.v1;
+
+option go_package = "github.com/M-ultimate/multimate-contracts/gen/go/multimate/collector/v1;collectorv1";
+
+import "google/protobuf/timestamp.proto";
+import "multimate/common/v1/common.proto";
+
+// Agentless collection of network equipment. mTLS required.
+service CollectorService {
+  // Ask the server which targets this collector must poll. Only ranges and
+  // devices declared by an administrator are ever returned.
+  rpc GetTargets(GetTargetsRequest) returns (GetTargetsResponse);
+  rpc ReportDevice(DeviceReport) returns (DeviceAck);
+  rpc ReportNeighbors(NeighborReport) returns (DeviceAck);
+  rpc ReportConfig(ConfigReport) returns (DeviceAck);
+  rpc PushLogs(stream SyslogBatch) returns (DeviceAck);
+}
+
+message GetTargetsRequest {}
+
+message Target {
+  string target_id = 1;
+  string address = 2;           // host or IP
+  uint32 snmp_port = 3;
+  // Reference to a credential profile in the server vault. The collector
+  // fetches the secret through a separate short-lived call (v0.2); v0.1
+  // reads it from its local encrypted config.
+  string credential_profile = 4;
+  bool backup_config = 5;
+  uint32 poll_interval_seconds = 6;
+}
+
+message GetTargetsResponse {
+  repeated Target targets = 1;
+}
+
+message DeviceReport {
+  string target_id = 1;
+  multimate.common.v1.AssetFacts facts = 2;
+  repeated multimate.common.v1.NetworkInterface interfaces = 3;
+  repeated multimate.common.v1.Metric metrics = 4;
+}
+
+message DeviceAck {
+  string asset_id = 1;
+}
+
+message Neighbor {
+  uint32 local_if_index = 1;
+  string remote_chassis_id = 2;
+  string remote_port_id = 3;
+  string remote_sys_name = 4;
+}
+
+message NeighborReport {
+  string target_id = 1;
+  repeated Neighbor neighbors = 2;
+}
+
+message ConfigReport {
+  string target_id = 1;
+  google.protobuf.Timestamp taken_at = 2;
+  string method = 3;        // "ssh:show-running-config"
+  bytes content = 4;        // raw configuration, stored content-addressed
+}
+
+message SyslogBatch {
+  // Source address of each record is in attributes["net.peer.ip"].
+  repeated multimate.common.v1.LogRecord records = 1;
+}

@@ -1,0 +1,12 @@
+# Go stubs are committed under gen/go so that Go consumers only need `go get`.
+# Rust is generated at build time by rust/build.rs from the same proto/ directory.
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: gen/go
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: gen/go
+    opt: paths=source_relative
+inputs:
+  - directory: proto

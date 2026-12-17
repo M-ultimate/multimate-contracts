@@ -1,0 +1,34 @@
+# Stable error codes. A code, once published, keeps its meaning forever.
+# Format: MU-<DOMAIN>-<NNN>. http = REST status, grpc = gRPC status name.
+version: 1
+codes:
+  MU-GEN-001: { http: 400, grpc: INVALID_ARGUMENT, message: "Invalid request" }
+  MU-GEN-002: { http: 404, grpc: NOT_FOUND, message: "Resource not found" }
+  MU-GEN-003: { http: 409, grpc: ALREADY_EXISTS, message: "Conflict with existing resource" }
+  MU-GEN-004: { http: 409, grpc: ABORTED, message: "Idempotency key reused with a different body" }
+  MU-GEN-005: { http: 500, grpc: INTERNAL, message: "Internal error" }
+  MU-GEN-006: { http: 501, grpc: UNIMPLEMENTED, message: "Not implemented in this version" }
+
+  MU-AUTH-001: { http: 401, grpc: UNAUTHENTICATED, message: "Invalid credentials" }
+  MU-AUTH-002: { http: 401, grpc: UNAUTHENTICATED, message: "Second factor required" }
+  MU-AUTH-003: { http: 401, grpc: UNAUTHENTICATED, message: "Session expired" }
+  MU-AUTH-004: { http: 403, grpc: PERMISSION_DENIED, message: "Missing permission" }
+
+  MU-ENR-001: { http: 401, grpc: UNAUTHENTICATED, message: "Enrollment token invalid, used or expired" }
+  MU-ENR-002: { http: 400, grpc: INVALID_ARGUMENT, message: "Invalid certificate signing request" }
+  MU-ENR-003: { http: 403, grpc: PERMISSION_DENIED, message: "Certificate revoked" }
+
+  MU-ACT-001: { http: 422, grpc: INVALID_ARGUMENT, message: "Unknown action" }
+  MU-ACT-002: { http: 422, grpc: INVALID_ARGUMENT, message: "Parameters do not match the action schema" }
+  MU-ACT-003: { http: 403, grpc: PERMISSION_DENIED, message: "Requester cannot approve their own action" }
+  MU-ACT-004: { http: 409, grpc: FAILED_PRECONDITION, message: "Action is not pending" }
+  MU-ACT-005: { http: 422, grpc: FAILED_PRECONDITION, message: "Action not supported by target asset" }
+
+  MU-PLG-001: { http: 422, grpc: INVALID_ARGUMENT, message: "Plugin manifest invalid" }
+  MU-PLG-002: { http: 422, grpc: PERMISSION_DENIED, message: "Plugin signature invalid" }
+  MU-PLG-003: { http: 422, grpc: FAILED_PRECONDITION, message: "Plugin incompatible with this core version" }
+  MU-PLG-004: { http: 422, grpc: FAILED_PRECONDITION, message: "Runtime not allowed in this edition" }
+
+  MU-CAP-001: { http: 402, grpc: PERMISSION_DENIED, message: "Capability requires another edition or licence" }
+
+  MU-AUD-001: { http: 500, grpc: DATA_LOSS, message: "Audit chain broken" }

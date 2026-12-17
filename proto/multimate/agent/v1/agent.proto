@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package multimate.agent.v1;
+
+option go_package = "github.com/M-ultimate/multimate-contracts/gen/go/multimate/agent/v1;agentv1";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/struct.proto";
+import "multimate/common/v1/common.proto";
+
+// All RPCs require mTLS. The agent identity is taken from the client
+// certificate Common Name, never from a message field.
+service AgentService {
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc ReportInventory(InventoryReport) returns (Ack);
+  rpc PushMetrics(stream MetricBatch) returns (Ack);
+  rpc PushLogs(stream LogBatch) returns (Ack);
+  // Server-streamed queue of APPROVED actions for this agent.
+  rpc Commands(CommandsRequest) returns (stream ActionCommand);
+  rpc ReportActionResult(ActionResult) returns (Ack);
+}
+
+message Ack {}
+
+message HeartbeatRequest {
+  string agent_version = 1;
+  google.protobuf.Timestamp sent_at = 2;
+  // Seconds since the agent process started.
+  uint64 uptime_seconds = 3;
+}
+
+message HeartbeatResponse {
+  google.protobuf.Timestamp server_time = 1;
+  // Suggested interval before the next heartbeat.
+  uint32 next_heartbeat_seconds = 2;
+  // Set when the certificate should be renewed now.
+  bool renew_certificate = 3;
+}
+
+message InventoryReport {
+  multimate.common.v1.AssetFacts facts = 1;
+  repeated multimate.common.v1.NetworkInterface interfaces = 2;
+  repeated ServiceState services = 3;
+}
+
+message ServiceState {
+  string name = 1;          // systemd unit
+  string active_state = 2;  // active, inactive, failed...
+  string sub_state = 3;
+  bool enabled = 4;
+}
+
+message MetricBatch {
+  repeated multimate.common.v1.Metric metrics = 1;
+}
+
+message LogBatch {
+  repeated multimate.common.v1.LogRecord records = 1;
+}
+
+message CommandsRequest {}
+
+// An action from the signed catalog. Never a free-form shell command.
+message ActionCommand {
+  string request_id = 1;
+  // Catalog identifier, e.g. "service.restart".
+  string action = 2;
+  // Parameters, already validated server-side against the action schema.
+  // The agent validates them again before execution.
+  google.protobuf.Struct params = 3;
+  uint32 timeout_seconds = 4;
+  // Ed25519 signature by the server over (request_id || action || canonical params).
+  bytes signature = 5;
+}
+
+message ActionResult {
+  string request_id = 1;
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    STATUS_SUCCEEDED = 1;
+    STATUS_FAILED = 2;
+    STATUS_REJECTED = 3;  // refused by the agent (unknown action, bad signature, bad params)
+    STATUS_TIMED_OUT = 4;
+  }
+  Status status = 2;
+  string output = 3;      // truncated to 64 KiB
+  int32 exit_code = 4;
+  google.protobuf.Timestamp finished_at = 5;
+}

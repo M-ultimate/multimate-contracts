@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package multimate.common.v1;
+
+option go_package = "github.com/M-ultimate/multimate-contracts/gen/go/multimate/common/v1;commonv1";
+
+import "google/protobuf/timestamp.proto";
+
+// Kind of governable resource. Mirrors the `asset_kind` SQL enum.
+enum AssetKind {
+  ASSET_KIND_UNSPECIFIED = 0;
+  ASSET_KIND_SERVER = 1;
+  ASSET_KIND_WORKSTATION = 2;
+  ASSET_KIND_VIRTUAL_MACHINE = 3;
+  ASSET_KIND_CONTAINER_HOST = 4;
+  ASSET_KIND_ROUTER = 10;
+  ASSET_KIND_SWITCH = 11;
+  ASSET_KIND_FIREWALL = 12;
+  ASSET_KIND_ACCESS_POINT = 13;
+  ASSET_KIND_OTHER_NETWORK = 19;
+  ASSET_KIND_OTHER = 99;
+}
+
+// Stable identifier used to de-duplicate an asset across sources.
+message AssetIdentifier {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_MAC = 1;
+    KIND_SERIAL = 2;
+    KIND_MACHINE_ID = 3;
+    KIND_SYS_NAME = 4;
+  }
+  Kind kind = 1;
+  string value = 2;
+}
+
+// Facts an agent or collector observed about one asset.
+message AssetFacts {
+  AssetKind kind = 1;
+  string hostname = 2;
+  repeated AssetIdentifier identifiers = 3;
+  string os_name = 4;
+  string os_version = 5;
+  string architecture = 6;
+  // Free-form, namespaced attributes (e.g. "snmp.sysDescr").
+  map<string, string> attributes = 7;
+}
+
+message NetworkInterface {
+  uint32 if_index = 1;
+  string name = 2;
+  string mac = 3;
+  uint64 speed_bps = 4;
+  bool admin_up = 5;
+  bool oper_up = 6;
+  uint32 vlan_id = 7;
+  repeated string ip_addresses = 8;
+}
+
+message Metric {
+  string name = 1;               // e.g. "cpu.usage_ratio"
+  double value = 2;
+  map<string, string> labels = 3;
+  google.protobuf.Timestamp time = 4;
+}
+
+message LogRecord {
+  enum Severity {
+    SEVERITY_UNSPECIFIED = 0;
+    SEVERITY_DEBUG = 1;
+    SEVERITY_INFO = 2;
+    SEVERITY_NOTICE = 3;
+    SEVERITY_WARNING = 4;
+    SEVERITY_ERROR = 5;
+    SEVERITY_CRITICAL = 6;
+  }
+  google.protobuf.Timestamp time = 1;
+  Severity severity = 2;
+  string source = 3;   // "journald:sshd", "syslog", ...
+  string message = 4;
+  map<string, string> attributes = 5;
+}
